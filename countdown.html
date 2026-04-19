@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>DarkTimer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&display=swap" rel="stylesheet">
+
+    <style>
+      *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+      html, body {
+        width: 100%; height: 100%;
+        background: #000;
+        color: #fff;
+        font-family: 'DM Serif Display', serif;
+        overflow: hidden;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      #app {
+        width: 100vw;
+        height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(2rem, 6vw, 4rem);
+      }
+
+      /* ── Display row ── */
+      #display {
+        display: flex;
+        align-items: flex-end;
+        line-height: 1;
+      }
+
+      .section {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: clamp(0.35rem, 1.2vw, 0.75rem);
+      }
+
+      .section-label {
+        font-family: 'DM Serif Display', serif;
+        font-size: clamp(0.75rem, 2.2vw, 1.4rem);
+        color: rgba(255,255,255,0.4);
+        letter-spacing: 0.04em;
+        line-height: 1;
+      }
+
+      .digits {
+        font-size: clamp(4.5rem, 18vw, 15rem);
+        letter-spacing: -0.02em;
+        color: rgba(255,255,255,0.75);
+        position: relative;
+        cursor: text;
+      }
+
+      .digit-text {
+        pointer-events: none;
+        display: block;
+        min-width: 2.1ch;
+        text-align: center;
+      }
+
+      /* invisible input sits over the digit text */
+      .digit-input {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        opacity: 0;
+        font-size: inherit;
+        background: transparent;
+        border: none;
+        outline: none;
+        caret-color: transparent;
+        cursor: text;
+      }
+      .digit-input:disabled { cursor: default; pointer-events: none; }
+
+      /* focused state */
+      .section.focused .digit-text {
+        color: #fff;
+      }
+      .section.focused .section-label {
+        color: rgba(255,255,255,0.7);
+      }
+      /* underline only on the digit text when focused */
+      .section.focused .digits::after {
+        content: '';
+        display: block;
+        height: 2px;
+        background: rgba(255,255,255,0.35);
+        border-radius: 1px;
+        margin-top: 2px;
+      }
+
+      .colon {
+        font-size: clamp(4rem, 15vw, 12rem);
+        color: rgba(255,255,255,0.45);
+        padding: 0 clamp(0.1rem, 0.8vw, 0.5rem);
+        /* align colon with bottom of digit row */
+        align-self: flex-end;
+        padding-bottom: clamp(0.05rem, 0.3vw, 0.2rem);
+        line-height: 1;
+        /* offset upward to match digit baseline visually */
+        transform: translateY(-8%);
+      }
+
+      /* ── Controls ── */
+      #controls {
+        display: flex;
+        gap: clamp(1rem, 4vw, 2.5rem);
+        align-items: center;
+        transition: opacity 0.4s ease, transform 0.4s ease;
+      }
+
+      #controls.hidden {
+        opacity: 0;
+        transform: translateY(12px);
+        pointer-events: none;
+      }
+
+      .ctrl-btn {
+        background: rgba(255,255,255,0.1);
+        border: 1.5px solid rgba(255,255,255,0.18);
+        border-radius: 50%;
+        color: #fff;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: background 0.15s, transform 0.1s;
+      }
+      .ctrl-btn:active { transform: scale(0.93); }
+      .ctrl-btn:hover  { background: rgba(255,255,255,0.2); }
+
+      #btn-play {
+        width: clamp(3.5rem, 10vw, 5rem);
+        height: clamp(3.5rem, 10vw, 5rem);
+      }
+      #btn-stop {
+        width: clamp(2.8rem, 8vw, 4rem);
+        height: clamp(2.8rem, 8vw, 4rem);
+      }
+
+      .icon { pointer-events: none; }
+
+      @keyframes flash { 0%,100%{opacity:1} 50%{opacity:0.08} }
+      .flash { animation: flash 0.65s ease 3; }
+    </style>
+  </head>
+
+  <body>
+
+    <div id="app">
+
+      <div id="display">
+        <!-- Hour (shown only when hh > 0) -->
+        <div class="section" id="sec-hh" style="display:none">
+          <span class="section-label">hour</span>
+          <div class="digits" id="wrap-hh">
+            <span class="digit-text" id="txt-hh">00</span>
+            <input class="digit-input" id="inp-hh" type="number" min="0" max="99" inputmode="numeric" tabindex="1">
+          </div>
+        </div>
+        <span class="colon" id="colon-hm" style="display:none">:</span>
+
+        <!-- Minute -->
+        <div class="section" id="sec-mm">
+          <span class="section-label">min</span>
+          <div class="digits" id="wrap-mm">
+            <span class="digit-text" id="txt-mm">00</span>
+            <input class="digit-input" id="inp-mm" type="number" min="0" max="59" inputmode="numeric" tabindex="2">
+          </div>
+        </div>
+        <span class="colon" id="colon-ms">:</span>
+
+        <!-- Second -->
+        <div class="section" id="sec-ss">
+          <span class="section-label">sec</span>
+          <div class="digits" id="wrap-ss">
+            <span class="digit-text" id="txt-ss">00</span>
+            <input class="digit-input" id="inp-ss" type="number" min="0" max="59" inputmode="numeric" tabindex="3">
+          </div>
+        </div>
+      </div>
+
+      <div id="controls">
+        <button class="ctrl-btn" id="btn-stop" aria-label="Stop">
+          <svg class="icon" viewBox="0 0 24 24" fill="white" width="38%" height="38%">
+            <rect x="4" y="4" width="16" height="16" rx="2"/>
+          </svg>
+        </button>
+        <button class="ctrl-btn" id="btn-play" aria-label="Play">
+          <svg class="icon" id="icon-play" viewBox="0 0 24 24" fill="white" width="40%" height="40%">
+            <polygon points="7,4 20,12 7,20"/>
+          </svg>
+          <svg class="icon" id="icon-pause" viewBox="0 0 24 24" fill="white" width="40%" height="40%" style="display:none">
+            <rect x="5" y="4" width="4" height="16" rx="1"/>
+            <rect x="15" y="4" width="4" height="16" rx="1"/>
+          </svg>
+        </button>
+      </div>
+
+    </div>
+
+    <script>
+      const pad = n => String(n).padStart(2, '0');
+
+      const secHH    = document.getElementById('sec-hh');
+      const colonHM  = document.getElementById('colon-hm');
+      const inpHH    = document.getElementById('inp-hh');
+      const txtHH    = document.getElementById('txt-hh');
+
+      const inpMM    = document.getElementById('inp-mm');
+      const txtMM    = document.getElementById('txt-mm');
+
+      const inpSS    = document.getElementById('inp-ss');
+      const txtSS    = document.getElementById('txt-ss');
+
+      const controls  = document.getElementById('controls');
+      const btnPlay   = document.getElementById('btn-play');
+      const btnStop   = document.getElementById('btn-stop');
+      const iconPlay  = document.getElementById('icon-play');
+      const iconPause = document.getElementById('icon-pause');
+
+      let remaining = 0;
+      let running   = false;
+      let interval  = null;
+      let hideTimer = null;
+      let inputMode = true;
+
+      // ── Helpers ──
+      function getVal(inp, max) {
+        let v = parseInt(inp.value) || 0;
+        return Math.min(Math.max(v, 0), max);
+      }
+
+      function refreshLabels() {
+        const hh = getVal(inpHH, 99);
+        txtHH.textContent = pad(hh);
+        txtMM.textContent = pad(getVal(inpMM, 59));
+        txtSS.textContent = pad(getVal(inpSS, 59));
+        // show hour section only when hours are entered
+        const showH = hh > 0;
+        secHH.style.display   = showH ? '' : 'none';
+        colonHM.style.display = showH ? '' : 'none';
+      }
+
+      function handleInput(inp, max) {
+        // strip non-digits, keep last 2
+        let v = inp.value.replace(/\D/g, '');
+        if (v.length > 2) v = v.slice(-2);
+        inp.value = v;
+        refreshLabels();
+      }
+
+      function attachInputEvents(inp, max, sectionId) {
+        const section = document.getElementById(sectionId);
+        inp.addEventListener('input',  () => handleInput(inp, max));
+        inp.addEventListener('focus',  () => { inp.select(); section.classList.add('focused'); });
+        inp.addEventListener('blur',   () => {
+          inp.value = getVal(inp, max);
+          refreshLabels();
+          section.classList.remove('focused');
+        });
+        // clicking the digits wrapper focuses the input
+        inp.closest('.digits').addEventListener('click', () => { if (inputMode) inp.focus(); });
+      }
+
+      attachInputEvents(inpHH, 99, 'sec-hh');
+      attachInputEvents(inpMM, 59, 'sec-mm');
+      attachInputEvents(inpSS, 59, 'sec-ss');
+
+      // ── Timer ──
+      function getTotalSeconds() {
+        return getVal(inpHH, 99) * 3600 + getVal(inpMM, 59) * 60 + getVal(inpSS, 59);
+      }
+
+      function renderRemaining() {
+        const h = Math.floor(remaining / 3600);
+        const m = Math.floor((remaining % 3600) / 60);
+        const s = remaining % 60;
+        txtHH.textContent = pad(h);
+        txtMM.textContent = pad(m);
+        txtSS.textContent = pad(s);
+        // keep hour section visible if it started with hours
+        const showH = h > 0 || getVal(inpHH, 99) > 0;
+        secHH.style.display   = showH ? '' : 'none';
+        colonHM.style.display = showH ? '' : 'none';
+      }
+
+      btnPlay.addEventListener('click', () => {
+        if (!running) {
+          if (inputMode) {
+            const total = getTotalSeconds();
+            if (total === 0) return;
+            remaining = total;
+          }
+          startCounting();
+        } else {
+          pauseCounting();
+        }
+      });
+
+      btnStop.addEventListener('click', stopCounting);
+
+      function setInputsEnabled(on) {
+        [inpHH, inpMM, inpSS].forEach(inp => { inp.disabled = !on; });
+        inputMode = on;
+        // pointer on digits
+        document.querySelectorAll('.digits').forEach(d => d.style.cursor = on ? 'text' : 'default');
+      }
+
+      function startCounting() {
+        running = true;
+        setInputsEnabled(false);
+        if (document.activeElement) document.activeElement.blur();
+        iconPlay.style.display  = 'none';
+        iconPause.style.display = '';
+        scheduleHide();
+        interval = setInterval(tick, 1000);
+      }
+
+      function pauseCounting() {
+        running = false;
+        clearInterval(interval);
+        iconPlay.style.display  = '';
+        iconPause.style.display = 'none';
+        showControls();
+      }
+
+      function stopCounting() {
+        running = false;
+        clearInterval(interval);
+        remaining = 0;
+        inpHH.value = 0;
+        inpMM.value = 0;
+        inpSS.value = 0;
+        refreshLabels();
+        setInputsEnabled(true);
+        iconPlay.style.display  = '';
+        iconPause.style.display = 'none';
+        showControls();
+        clearTimeout(hideTimer);
+      }
+
+      function tick() {
+        remaining--;
+        renderRemaining();
+        if (remaining <= 0) finish();
+      }
+
+      function finish() {
+        clearInterval(interval);
+        running = false;
+        [txtHH, txtMM, txtSS].forEach(el => el.classList.add('flash'));
+        setTimeout(() => {
+          [txtHH, txtMM, txtSS].forEach(el => el.classList.remove('flash'));
+          stopCounting();
+        }, 2200);
+      }
+
+      // ── Auto-hide ──
+      function showControls() {
+        controls.classList.remove('hidden');
+        document.getElementById('app').style.cursor = 'default';
+        clearTimeout(hideTimer);
+        if (running) scheduleHide();
+      }
+
+      function scheduleHide() {
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => {
+          if (running) {
+            controls.classList.add('hidden');
+            document.getElementById('app').style.cursor = 'none';
+          }
+        }, 3000);
+      }
+
+      document.addEventListener('mousemove',  () => { if (running) showControls(); });
+      document.addEventListener('touchstart', () => { if (running) showControls(); }, { passive: true });
+      controls.addEventListener('mouseenter', () => clearTimeout(hideTimer));
+      controls.addEventListener('mouseleave', () => { if (running) scheduleHide(); });
+
+      refreshLabels();
+    </script>
+
+  </body>
+</html>
